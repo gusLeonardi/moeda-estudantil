@@ -2,7 +2,7 @@
 from typing import Annotated
 from ipaddress import ip_address
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Query, Request, Response, status
 from sqlalchemy.orm import Session
 
 from app.database.session import get_db
@@ -502,9 +502,14 @@ def excluir_vantagem(entity_id: int, db: Db, actor: Usuario = Depends(require_ro
     response_model=ResgateResponse,
     status_code=status.HTTP_201_CREATED,
 )
-def resgatar_vantagem(data: ResgateCreate, db: Db, actor: Usuario = Depends(require_role("ALUNO"))):
+def resgatar_vantagem(
+    data: ResgateCreate,
+    db: Db,
+    background_tasks: BackgroundTasks,
+    actor: Usuario = Depends(require_role("ALUNO")),
+):
     data.aluno_id = actor.id
-    return ResgateService(db).create(data)
+    return ResgateService(db).create(data, background_tasks)
 
 
 # CONFERÊNCIA DE CUPONS

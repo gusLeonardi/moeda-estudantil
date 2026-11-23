@@ -302,6 +302,7 @@ class MoedasService:
                     descricao=f"Resgate: {item.vantagem.nome}",
                     vantagem_nome=item.vantagem.nome,
                     codigo_cupom=item.codigo_cupom,
+                    utilizado_em=item.utilizado_em,
                 ),
             )
             for item in resgates

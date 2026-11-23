@@ -99,6 +99,7 @@ class MovimentoAlunoResponse(BaseModel):
     professor_nome: str | None = None
     vantagem_nome: str | None = None
     codigo_cupom: str | None = None
+    utilizado_em: datetime | None = None
 
 
 class ExtratoAlunoResponse(BaseModel):

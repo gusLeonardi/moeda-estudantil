@@ -2,6 +2,7 @@
 from decimal import Decimal
 from uuid import uuid4
 
+from fastapi import BackgroundTasks
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -197,7 +198,11 @@ class ResgateService:
         self.repo = VantagemRepository(db)
         self.moedas = MoedasRepository(db)
 
-    def create(self, data: ResgateCreate) -> ResgateResponse:
+    def create(
+        self,
+        data: ResgateCreate,
+        background_tasks: BackgroundTasks | None = None,
+    ) -> ResgateResponse:
         existing = self.repo.resgate_by_key(
             data.idempotency_key
         )
@@ -270,7 +275,7 @@ class ResgateService:
 
         # Envia o mesmo cupom ao aluno e à empresa.
         # O resgate já está confirmado no banco.
-        notificar_resgate(
+        notificacao = dict(
             email_aluno=persisted.aluno.usuario.email,
             nome_aluno=persisted.aluno.usuario.nome,
             email_empresa=persisted.empresa.usuario.email,
@@ -279,6 +284,10 @@ class ResgateService:
             codigo_cupom=persisted.codigo_cupom,
             custo=Decimal(persisted.custo),
         )
+        if background_tasks is None:
+            notificar_resgate(**notificacao)
+        else:
+            background_tasks.add_task(notificar_resgate, **notificacao)
 
         return resposta
 
