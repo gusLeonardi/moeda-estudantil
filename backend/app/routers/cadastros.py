@@ -33,13 +33,7 @@ def listar_alunos(
     busca: str | None = Query(None, max_length=100),
 ):
     if actor.tipo == "ALUNO":
-        own = AlunoService(db).get(actor.id)
-        term = (busca or "").strip().lower()
-        searchable = " ".join([own.nome, own.email, own.cpf, own.curso, own.instituicao.nome]).lower()
-        digits = "".join(ch for ch in term if ch.isdigit())
-        if term and term not in searchable and not (digits and digits in own.cpf):
-            return []
-        return [own]
+        return AlunoService(db).list_own(actor.id, busca)
     return AlunoService(db).list(busca)
 
 
@@ -87,12 +81,7 @@ def listar_empresas(
     actor: Usuario = Depends(require_role("EMPRESA")),
     busca: str | None = Query(None, max_length=100),
 ):
-    own = EmpresaService(db).get(actor.id)
-    term = (busca or "").strip().lower()
-    digits = "".join(ch for ch in term if ch.isdigit())
-    if term and term not in (own.nome + " " + own.email + " " + own.cnpj).lower() and not (digits and digits in own.cnpj):
-        return []
-    return [own]
+    return EmpresaService(db).list_own(actor.id, busca)
 
 
 @router.get("/empresas/{entity_id}", response_model=EmpresaResponse)

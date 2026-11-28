@@ -177,13 +177,12 @@ class ProfessorService:
         ):
             raise ConflictError("E-mail já cadastrado")
 
-        user.nome = data.nome.strip()
-        user.email = str(data.email).lower()
-        user.professor.departamento = data.departamento.strip()
-        user.professor.instituicao_id = data.instituicao_id
-
-        for key, value in data.endereco.model_dump().items():
-            setattr(user.endereco, key, value)
+        user.atualizar_dados_basicos(nome=data.nome, email=str(data.email))
+        user.professor.atualizar_dados(
+            departamento=data.departamento,
+            instituicao_id=data.instituicao_id,
+        )
+        user.endereco.atualizar(**data.endereco.model_dump())
 
         self._commit()
         return self.get(entity_id)

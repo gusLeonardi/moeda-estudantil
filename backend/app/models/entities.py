@@ -49,6 +49,10 @@ class Usuario(Base):
     empresa: Mapped["EmpresaParceira"] = relationship(back_populates="usuario", uselist=False, cascade="all, delete-orphan")
     professor: Mapped["Professor"] = relationship(back_populates="usuario", uselist=False, cascade="all, delete-orphan")
 
+    def atualizar_dados_basicos(self, *, nome: str, email: str) -> None:
+        self.nome = nome.strip()
+        self.email = email.lower()
+
 
 class AtivacaoConta(Base):
     __tablename__ = "ativacoes_conta"
@@ -81,6 +85,25 @@ class Endereco(Base):
     cep: Mapped[str] = mapped_column(String(8), nullable=False)
 
     usuario: Mapped[Usuario] = relationship(back_populates="endereco")
+
+    def atualizar(
+        self,
+        *,
+        logradouro: str,
+        numero: str,
+        complemento: str | None,
+        bairro: str,
+        cidade: str,
+        estado: str,
+        cep: str,
+    ) -> None:
+        self.logradouro = logradouro
+        self.numero = numero
+        self.complemento = complemento
+        self.bairro = bairro
+        self.cidade = cidade
+        self.estado = estado
+        self.cep = cep
 
 
 class InstituicaoEnsino(Base):
@@ -124,6 +147,17 @@ class Aluno(Base):
         back_populates="aluno"
     )
 
+    def atualizar_dados(
+        self,
+        *,
+        rg: str,
+        curso: str,
+        instituicao_id: int,
+    ) -> None:
+        self.rg = rg.strip()
+        self.curso = curso.strip()
+        self.instituicao_id = instituicao_id
+
 
 class EmpresaParceira(Base):
     __tablename__ = "empresas_parceiras"
@@ -138,6 +172,9 @@ class EmpresaParceira(Base):
 
     usuario: Mapped[Usuario] = relationship(back_populates="empresa")
     vantagens: Mapped[list["Vantagem"]] = relationship(back_populates="empresa")
+
+    def atualizar_dados(self, *, telefone: str) -> None:
+        self.telefone = telefone.strip()
 
 
 class Professor(Base):
@@ -176,6 +213,15 @@ class Professor(Base):
     creditos_semestrais: Mapped[list["CreditoSemestral"]] = relationship(
         back_populates="professor", cascade="all, delete-orphan"
     )
+
+    def atualizar_dados(
+        self,
+        *,
+        departamento: str,
+        instituicao_id: int,
+    ) -> None:
+        self.departamento = departamento.strip()
+        self.instituicao_id = instituicao_id
 
 
 class CreditoSemestral(Base):
