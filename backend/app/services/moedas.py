@@ -1,3 +1,4 @@
+from __future__ import annotations
 
 from decimal import Decimal
 
@@ -8,6 +9,7 @@ from app.models import Endereco, Professor, Usuario
 from app.repositories.moedas import MoedasRepository
 from app.repositories.usuario import UsuarioRepository
 from app.repositories.vantagens import VantagemRepository
+from app.schemas.admin import AdminProfessorResponse
 from app.schemas.professor import (
     ExtratoAlunoResponse,
     ExtratoProfessorResponse,
@@ -36,6 +38,13 @@ def professor_response(user: Usuario) -> ProfessorResponse:
         saldo=user.professor.saldo,
         instituicao=user.professor.instituicao,
         endereco=user.endereco,
+    )
+
+
+def admin_professor_response(user: Usuario) -> AdminProfessorResponse:
+    return AdminProfessorResponse(
+        **professor_response(user).model_dump(),
+        conta_ativada=bool(user.senha_hash),
     )
 
 
@@ -71,6 +80,28 @@ class ProfessorService:
             raise NotFoundError("Professor não encontrado")
 
         return professor_response(user)
+
+    def list_admin(self, busca: str | None = None) -> list[AdminProfessorResponse]:
+        return [
+            admin_professor_response(item)
+            for item in self.repo.list_professores(busca)
+        ]
+
+    def get_admin(self, entity_id: int) -> AdminProfessorResponse:
+        user = self.repo.get_professor(entity_id)
+
+        if not user:
+            raise NotFoundError("Professor não encontrado")
+
+        return admin_professor_response(user)
+
+    def update_admin(
+        self,
+        entity_id: int,
+        data: ProfessorUpdate,
+    ) -> AdminProfessorResponse:
+        self.update(entity_id, data)
+        return self.get_admin(entity_id)
 
     def create(self, data: ProfessorCreate) -> ProfessorResponse:
         return self._create(data, hash_password(data.senha))

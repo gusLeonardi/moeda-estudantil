@@ -62,6 +62,23 @@ def authenticate(email: str, password: str, db: Session) -> Usuario:
     return user
 
 
+def authenticate_admin(username: str, password: str) -> str:
+    settings = get_settings()
+    username_ok = bool(settings.admin_ui_username) and hmac.compare_digest(
+        username, settings.admin_ui_username
+    )
+    password_ok = bool(settings.admin_ui_password_hash) and verify_password(
+        password, settings.admin_ui_password_hash
+    )
+    if not username_ok or not password_ok:
+        raise HTTPException(
+            401,
+            "Usuário ou senha inválidos",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return settings.admin_ui_username
+
+
 def current_user(credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
                  db: Session = Depends(get_db)) -> Usuario:
     if credentials is None:
