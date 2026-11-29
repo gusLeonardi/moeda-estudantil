@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, BackgroundTasks, Depends, status
 
 from app.models import Usuario
 from app.routers.deps import Db, ensure_self, require_cron_token
@@ -11,6 +11,7 @@ from app.schemas.professor import (
 from app.services.auth import require_role
 from app.services.creditos import CreditoSemestralService
 from app.services.moedas import MoedasService
+from app.services.notificacoes import NotificadorEmailSMTP
 
 
 router = APIRouter()
@@ -24,10 +25,12 @@ router = APIRouter()
 def transferir_moedas(
     data: TransferenciaCreate,
     db: Db,
+    background_tasks: BackgroundTasks,
     actor: Usuario = Depends(require_role("PROFESSOR")),
 ):
     data.professor_id = actor.id
-    return MoedasService(db).transferir(data)
+    notificador = NotificadorEmailSMTP(despachante=background_tasks.add_task)
+    return MoedasService(db, notificador=notificador).transferir(data)
 
 
 @router.get(

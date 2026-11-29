@@ -13,6 +13,7 @@ from app.schemas.vantagem import (
     VantagemUpdate,
 )
 from app.services.auth import require_role
+from app.services.notificacoes import NotificadorEmailSMTP
 from app.services.vantagens import CupomService, ResgateService, VantagemService
 
 
@@ -136,7 +137,8 @@ def resgatar_vantagem(
     actor: Usuario = Depends(require_role("ALUNO")),
 ):
     data.aluno_id = actor.id
-    return ResgateService(db).create(data, background_tasks)
+    notificador = NotificadorEmailSMTP(despachante=background_tasks.add_task)
+    return ResgateService(db, notificador=notificador).create(data)
 
 
 @router.post(

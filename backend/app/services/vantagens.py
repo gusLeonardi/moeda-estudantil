@@ -2,7 +2,6 @@
 from decimal import Decimal
 from uuid import uuid4
 
-from fastapi import BackgroundTasks
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -20,8 +19,8 @@ from app.schemas.vantagem import (
     VantagemUpdate,
 )
 
-from .email_service import notificar_resgate
 from .errors import ConflictError, NotFoundError
+from .notificacoes import NotificadorEmailSMTP, NotificadorTransacoes
 
 
 def vantagem_response(item: Vantagem) -> VantagemResponse:
@@ -192,31 +191,54 @@ class VantagemService:
             ) from exc
 
 
+class GeradorCodigoCupom:
+    def __init__(self, tamanho: int = 12):
+        self.tamanho = tamanho
+
+    def gerar(self) -> str:
+        return uuid4().hex[: self.tamanho].upper()
+
+
 class ResgateService:
-    def __init__(self, db: Session):
+    def __init__(
+        self,
+        db: Session,
+        notificador: NotificadorTransacoes | None = None,
+        gerador_codigo: GeradorCodigoCupom | None = None,
+    ):
         self.db = db
         self.repo = VantagemRepository(db)
         self.moedas = MoedasRepository(db)
+        self.notificador: NotificadorTransacoes = (
+            notificador or NotificadorEmailSMTP()
+        )
+        self.gerador_codigo = gerador_codigo or GeradorCodigoCupom()
+
+    def _resolver_resgate_existente(
+        self,
+        data: ResgateCreate,
+    ) -> ResgateResponse | None:
+        existing = self.repo.resgate_by_key(data.idempotency_key)
+        if not existing:
+            return None
+
+        if (
+            existing.aluno_id != data.aluno_id
+            or existing.vantagem_id != data.vantagem_id
+        ):
+            raise ConflictError(
+                "Chave de idempotência já utilizada em outro pedido"
+            )
+
+        return resgate_response(existing)
 
     def create(
         self,
         data: ResgateCreate,
-        background_tasks: BackgroundTasks | None = None,
     ) -> ResgateResponse:
-        existing = self.repo.resgate_by_key(
-            data.idempotency_key
-        )
-
-        if existing:
-            if (
-                existing.aluno_id != data.aluno_id
-                or existing.vantagem_id != data.vantagem_id
-            ):
-                raise ConflictError(
-                    "Chave de idempotência já utilizada em outro pedido"
-                )
-
-            return resgate_response(existing)
+        existente = self._resolver_resgate_existente(data)
+        if existente is not None:
+            return existente
 
         aluno = self.moedas.get_aluno_user(data.aluno_id)
 
@@ -231,7 +253,7 @@ class ResgateService:
         if not vantagem.ativa:
             raise ConflictError("Vantagem inativa")
 
-        codigo = uuid4().hex[:12].upper()
+        codigo = self.gerador_codigo.gerar()
 
         try:
             item = self.repo.resgatar(
@@ -251,20 +273,9 @@ class ResgateService:
         except IntegrityError as exc:
             self.db.rollback()
 
-            existing = self.repo.resgate_by_key(
-                data.idempotency_key
-            )
-
-            if existing:
-                if (
-                    existing.aluno_id != data.aluno_id
-                    or existing.vantagem_id != data.vantagem_id
-                ):
-                    raise ConflictError(
-                        "Chave de idempotência já utilizada em outro pedido"
-                    )
-
-                return resgate_response(existing)
+            existente = self._resolver_resgate_existente(data)
+            if existente is not None:
+                return existente
 
             raise ConflictError(
                 "Não foi possível concluir o resgate"
@@ -275,7 +286,7 @@ class ResgateService:
 
         # Envia o mesmo cupom ao aluno e à empresa.
         # O resgate já está confirmado no banco.
-        notificacao = dict(
+        self.notificador.notificar_resgate(
             email_aluno=persisted.aluno.usuario.email,
             nome_aluno=persisted.aluno.usuario.nome,
             email_empresa=persisted.empresa.usuario.email,
@@ -284,10 +295,6 @@ class ResgateService:
             codigo_cupom=persisted.codigo_cupom,
             custo=Decimal(persisted.custo),
         )
-        if background_tasks is None:
-            notificar_resgate(**notificacao)
-        else:
-            background_tasks.add_task(notificar_resgate, **notificacao)
 
         return resposta
 

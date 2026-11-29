@@ -13,7 +13,6 @@ from app.schemas.admin import AdminProfessorResponse
 from app.schemas.professor import (
     ExtratoAlunoResponse,
     ExtratoProfessorResponse,
-    MovimentoAlunoResponse,
     ProfessorCreate,
     ProfessorProvisionCreate,
     ProfessorResponse,
@@ -23,8 +22,9 @@ from app.schemas.professor import (
 )
 
 from .creditos import periodo_atual
-from .email_service import notificar_transferencia
 from .errors import ConflictError, NotFoundError
+from .extrato import MontadorExtratoAluno
+from .notificacoes import NotificadorEmailSMTP, NotificadorTransacoes
 from app.services.auth import hash_password
 
 
@@ -207,9 +207,20 @@ class ProfessorService:
 
 
 class MoedasService:
-    def __init__(self, db: Session):
+    def __init__(
+        self,
+        db: Session,
+        notificador: NotificadorTransacoes | None = None,
+        montador_extrato: MontadorExtratoAluno | None = None,
+        vantagens_repo: VantagemRepository | None = None,
+    ):
         self.db = db
         self.repo = MoedasRepository(db)
+        self.vantagens = vantagens_repo or VantagemRepository(db)
+        self.notificador: NotificadorTransacoes = (
+            notificador or NotificadorEmailSMTP()
+        )
+        self.montador_extrato = montador_extrato or MontadorExtratoAluno()
 
     def transferir(
         self,
@@ -252,7 +263,7 @@ class MoedasService:
         persisted = self.repo.get_transferencia(item.id)
         resposta = transferencia_response(persisted)
 
-        notificar_transferencia(
+        self.notificador.notificar_transferencia(
             email_aluno=persisted.aluno.usuario.email,
             nome_aluno=persisted.aluno.usuario.nome,
             nome_professor=persisted.professor.usuario.nome,
@@ -296,64 +307,14 @@ class MoedasService:
         if not aluno:
             raise NotFoundError("Aluno não encontrado")
 
-        items = self.repo.list_transferencias_aluno(
+        transferencias = self.repo.list_transferencias_aluno(
             aluno_id
         )
+        resgates = self.vantagens.list_resgates_aluno(aluno_id)
 
-        movimentos_ordenaveis = [
-            (
-                item.criado_em,
-                0,
-                item.id,
-                MovimentoAlunoResponse(
-                    tipo="RECEBIMENTO",
-                    data=item.criado_em,
-                    quantidade=item.quantidade,
-                    descricao=item.justificativa,
-                    professor_nome=item.professor.usuario.nome,
-                ),
-            )
-            for item in items
-        ]
-
-        resgates = VantagemRepository(
-            self.db
-        ).list_resgates_aluno(aluno_id)
-
-        movimentos_ordenaveis.extend(
-            (
-                item.criado_em,
-                1,
-                item.id,
-                MovimentoAlunoResponse(
-                    tipo="RESGATE",
-                    data=item.criado_em,
-                    quantidade=item.custo,
-                    descricao=f"Resgate: {item.vantagem.nome}",
-                    vantagem_nome=item.vantagem.nome,
-                    codigo_cupom=item.codigo_cupom,
-                    utilizado_em=item.utilizado_em,
-                ),
-            )
-            for item in resgates
-        )
-
-        movimentos_ordenaveis.sort(
-            key=lambda entry: (
-                entry[0],
-                entry[1],
-                entry[2],
-            ),
-            reverse=True,
-        )
-
-        movimentos = [
-            entry[3]
-            for entry in movimentos_ordenaveis
-        ]
-
-        return ExtratoAlunoResponse(
+        return self.montador_extrato.montar(
             aluno_id=aluno_id,
             saldo=aluno.aluno.saldo,
-            movimentos=movimentos,
+            transferencias=transferencias,
+            resgates=resgates,
         )
