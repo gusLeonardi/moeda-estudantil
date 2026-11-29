@@ -3,6 +3,7 @@ import logging
 import os
 import smtplib
 import ssl
+from dataclasses import dataclass
 from decimal import Decimal
 from email.message import EmailMessage
 from email.policy import SMTP
@@ -20,18 +21,45 @@ load_dotenv(dotenv_path=ENV_PATH)
 logger = logging.getLogger(__name__)
 
 
+@dataclass(frozen=True)
+class SmtpConfig:
+    host: str
+    porta: int
+    usuario: str
+    senha: str
+    remetente: str
+    timeout: int = 8
+
+    @classmethod
+    def from_env(cls) -> "SmtpConfig":
+        usuario = os.getenv("SMTP_USER", "").strip()
+        porta_raw = os.getenv("SMTP_PORT", "587").strip() or "587"
+        return cls(
+            host=os.getenv("SMTP_HOST", "").strip(),
+            porta=int(porta_raw),
+            usuario=usuario,
+            senha=os.getenv("SMTP_PASSWORD", ""),
+            remetente=os.getenv("SMTP_FROM", usuario).strip(),
+        )
+
+    @property
+    def configurada(self) -> bool:
+        return all([self.host, self.usuario, self.senha, self.remetente])
+
+    @property
+    def usa_ssl(self) -> bool:
+        return self.porta == 465
+
+
 def enviar_email(
     destinatario: str,
     assunto: str,
     conteudo_html: str,
+    config: SmtpConfig | None = None,
 ) -> bool:
-    host = os.getenv("SMTP_HOST", "").strip()
-    porta = int(os.getenv("SMTP_PORT", "587"))
-    usuario = os.getenv("SMTP_USER", "").strip()
-    senha = os.getenv("SMTP_PASSWORD", "")
-    remetente = os.getenv("SMTP_FROM", usuario).strip()
+    cfg = config or SmtpConfig.from_env()
 
-    if not all([host, usuario, senha, remetente]):
+    if not cfg.configurada:
         logger.warning(
             "E-mail não enviado para %s: SMTP não configurado. "
             "Verifique as variáveis no arquivo %s.",
@@ -42,7 +70,7 @@ def enviar_email(
 
     mensagem = EmailMessage(policy=SMTP)
     mensagem["Subject"] = assunto
-    mensagem["From"] = remetente
+    mensagem["From"] = cfg.remetente
     mensagem["To"] = destinatario
 
     mensagem.set_content(
@@ -52,23 +80,23 @@ def enviar_email(
     mensagem.add_alternative(conteudo_html, subtype="html", charset="utf-8")
 
     try:
-        if porta == 465:
+        if cfg.usa_ssl:
             with smtplib.SMTP_SSL(
-                host,
-                porta,
-                timeout=8,
+                cfg.host,
+                cfg.porta,
+                timeout=cfg.timeout,
                 context=ssl.create_default_context(),
             ) as servidor:
-                servidor.login(usuario, senha)
+                servidor.login(cfg.usuario, cfg.senha)
                 servidor.send_message(mensagem)
         else:
             with smtplib.SMTP(
-                host,
-                porta,
-                timeout=8,
+                cfg.host,
+                cfg.porta,
+                timeout=cfg.timeout,
             ) as servidor:
                 servidor.starttls(context=ssl.create_default_context())
-                servidor.login(usuario, senha)
+                servidor.login(cfg.usuario, cfg.senha)
                 servidor.send_message(mensagem)
 
         logger.info(

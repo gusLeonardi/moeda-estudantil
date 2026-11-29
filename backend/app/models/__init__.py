@@ -1,6 +1,7 @@
 
 from .entities import (
     Aluno,
+    AtivacaoConta,
     AuthRateLimit,
     CreditoSemestral,
     EmpresaParceira,
@@ -14,4 +15,4 @@ from .entities import (
 )
 
 
-__all__ = ["Usuario", "Aluno", "EmpresaParceira", "Professor", "TransferenciaMoedas", "Vantagem", "ResgateVantagem", "Endereco", "InstituicaoEnsino", "AuthRateLimit"]
+__all__ = ["Usuario", "Aluno", "EmpresaParceira", "Professor", "TransferenciaMoedas", "Vantagem", "ResgateVantagem", "Endereco", "InstituicaoEnsino", "AuthRateLimit", "AtivacaoConta", "CreditoSemestral"]

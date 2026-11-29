@@ -8,27 +8,18 @@ import jwt
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pwdlib import PasswordHash
-from sqlalchemy import select, text
-from sqlalchemy.exc import DBAPIError
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.database.session import get_db
 from app.models import Usuario
+from app.repositories.ativacao import AtivacaoContaRepository
 from app.services.email_service import enviar_email, estrutura_email
 
 hasher = PasswordHash.recommended()
 bearer = HTTPBearer(auto_error=False)
 logger = logging.getLogger(__name__)
-
-
-def _activation_schema_unavailable(exc: DBAPIError) -> HTTPException:
-    original = exc.orig
-    state = getattr(original, "sqlstate", None) or getattr(original, "pgcode", None)
-    detail = str(original).lower()
-    if state == "42P01" or "no such table: ativacoes_conta" in detail:
-        return HTTPException(503, "Ativacao indisponivel: aplique as migrations do backend e tente novamente.")
-    raise exc
 
 
 def hash_password(password: str) -> str:
@@ -60,6 +51,23 @@ def authenticate(email: str, password: str, db: Session) -> Usuario:
     if not user or not verify_password(password, user.senha_hash):
         raise HTTPException(401, "E-mail ou senha inválidos", headers={"WWW-Authenticate": "Bearer"})
     return user
+
+
+def authenticate_admin(username: str, password: str) -> str:
+    settings = get_settings()
+    username_ok = bool(settings.admin_ui_username) and hmac.compare_digest(
+        username, settings.admin_ui_username
+    )
+    password_ok = bool(settings.admin_ui_password_hash) and verify_password(
+        password, settings.admin_ui_password_hash
+    )
+    if not username_ok or not password_ok:
+        raise HTTPException(
+            401,
+            "Usuário ou senha inválidos",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return settings.admin_ui_username
 
 
 def current_user(credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
@@ -124,21 +132,12 @@ def request_activation(email: str, db: Session) -> bool:
     now = datetime.now(timezone.utc)
     raw = secrets.token_urlsafe(32)
     token_hash = hashlib.sha256(raw.encode()).hexdigest()
-    try:
-        db.execute(text("DELETE FROM ativacoes_conta WHERE usuario_id=:uid"), {"uid": user.id})
-        db.execute(text("INSERT INTO ativacoes_conta (usuario_id, token_hash, expira_em) VALUES (:uid,:token,:exp)"), {"uid": user.id, "token": token_hash, "exp": now + timedelta(minutes=15)})
-        db.commit()
-    except DBAPIError as exc:
-        db.rollback()
-        raise _activation_schema_unavailable(exc) from exc
+    ativacoes = AtivacaoContaRepository(db)
+    ativacoes.replace_token(user.id, token_hash, now + timedelta(minutes=15))
     sent = enviar_email(user.email, "Conquista | Ative sua conta", estrutura_email("Ativação de conta", f"<p>Use este token temporário no fluxo seguro de ativação:</p><p>{raw}</p><p>Expira em 15 minutos e só pode ser usado uma vez.</p>"))
     if not sent:
         # Never leave an unusable grant active after delivery failure.
-        db.execute(
-            text("DELETE FROM ativacoes_conta WHERE usuario_id=:uid AND token_hash=:token"),
-            {"uid": user.id, "token": token_hash},
-        )
-        db.commit()
+        ativacoes.invalidate_token(user.id, token_hash)
         logger.error("Token de ativacao nao entregue; grant invalidado")
         return False
     return True
@@ -149,24 +148,14 @@ def activate_account(email: str, token: str, password: str, db: Session) -> None
     if not user or user.senha_hash:
         raise HTTPException(400, "Ativação inválida ou expirada")
     digest = hashlib.sha256(token.encode()).hexdigest()
-    try:
-        row = db.execute(text("SELECT token_hash, expira_em FROM ativacoes_conta WHERE usuario_id=:uid"), {"uid": user.id}).first()
-    except DBAPIError as exc:
-        db.rollback()
-        raise _activation_schema_unavailable(exc) from exc
-    if not row or not hmac.compare_digest(row.token_hash, digest):
+    ativacoes = AtivacaoContaRepository(db)
+    grant = ativacoes.get_by_usuario(user.id)
+    if not grant or not hmac.compare_digest(grant.token_hash, digest):
         raise HTTPException(400, "Ativação inválida ou expirada")
-    expires_at = row.expira_em
-    if isinstance(expires_at, str): expires_at = datetime.fromisoformat(expires_at)
-    if expires_at.tzinfo is None: expires_at = expires_at.replace(tzinfo=timezone.utc)
+    expires_at = ativacoes.normalize_expiration(grant.expira_em)
     if expires_at <= datetime.now(timezone.utc):
         raise HTTPException(400, "Ativação inválida ou expirada")
-    try:
-        deleted = db.execute(text("DELETE FROM ativacoes_conta WHERE usuario_id=:uid AND token_hash=:token AND expira_em>:now"), {"uid": user.id, "token": digest, "now": datetime.now(timezone.utc)})
-    except DBAPIError as exc:
-        db.rollback()
-        raise _activation_schema_unavailable(exc) from exc
-    if deleted.rowcount != 1:
+    if not ativacoes.consume_if_valid(user.id, digest, datetime.now(timezone.utc)):
         db.rollback()
         raise HTTPException(400, "Ativação inválida ou expirada")
     user.senha_hash = hash_password(password)
