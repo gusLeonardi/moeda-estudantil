@@ -10,3 +10,4 @@ class AdminProfessorResponse(ProfessorResponse):
 class AdminProfessorCreateResponse(BaseModel):
     professor: AdminProfessorResponse
     activation_sent: bool
+    activation_code: str | None = None

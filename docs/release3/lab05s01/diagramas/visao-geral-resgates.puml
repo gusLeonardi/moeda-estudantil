@@ -1,0 +1,73 @@
+@startuml
+title Conquista — Visão geral de interação dos resgates
+skinparam shadowing false
+skinparam activity {
+  BackgroundColor #F8FAFC
+  BorderColor #3155A6
+  DiamondBackgroundColor #E0F2FE
+  DiamondBorderColor #0369A1
+  ArrowColor #334155
+}
+
+start
+:Aluno autenticado solicita resgate;
+if (JWT válido e perfil ALUNO?) then (sim)
+  :<<InteractionUse>> ref solicitar-resgate
+  Solicitação de resgate;
+  :ResgateService valida idempotência;
+  if (Chave já usada?) then (sim)
+    if (Mesmo aluno e vantagem?) then (sim)
+      :Retornar resultado idempotente;
+    else (não)
+      :HTTP 409 — chave incompatível;
+    endif
+  else (não)
+    :Validar vantagem ativa, disponibilidade e saldo;
+    if (Validação aprovada?) then (sim)
+      :Debitar saldo, criar resgate e gerar cupom;
+      :Commit PostgreSQL;
+      :Estado AGUARDANDO_UTILIZACAO;
+      :Notificar aluno e empresa;
+      if (Empresa confirma utilização agora?) then (sim)
+        :<<InteractionUse>> ref confirmar-utilizacao-cupom
+        Confirmação de utilização do cupom;
+        if (Empresa proprietária e cupom válido?) then (sim)
+          :Marcar utilização atomicamente;
+          :Estado CONFIRMADO;
+          :Encerrar fluxo com cupom utilizado;
+        else (não)
+          :HTTP 404/409 — cupom inexistente, alheio ou já utilizado;
+        endif
+      else (não)
+        :Manter estado AGUARDANDO_UTILIZACAO;
+      endif
+    else (não)
+      :HTTP 404/409 — vantagem indisponível ou saldo insuficiente;
+      :Nenhum débito parcial;
+    endif
+  endif
+else (não)
+  :HTTP 401/403 — fluxo interrompido;
+endif
+
+if (Cancelar ou expirar resgate?) then (sim)
+  :<<InteractionUse>> ref cancelar-ou-expirar-resgate
+  Cancelamento ou expiração do resgate;
+  if (Prazo vencido?) then (sim)
+    :Estado EXPIRADO;
+  else (cancelamento autorizado)
+    :Estado CANCELADO;
+  endif
+  :Restituir moedas somente se regra aprovada\ne de forma idempotente;
+else (não)
+  :Aguardar utilização ou encerrar com o estado atual;
+endif
+stop
+
+note right
+  Interaction Overview UML: os nós de interação representam casos
+  de uso detalhados; decisões mostram autorização, idempotência,
+  validação e fluxos alternativos. O bloco de cancelamento/expiração
+  é proposto e não está implementado no código atual.
+end note
+@enduml

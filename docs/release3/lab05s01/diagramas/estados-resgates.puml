@@ -1,0 +1,38 @@
+@startuml
+title Conquista — Ciclo de vida dos resgates
+hide empty description
+skinparam shadowing false
+skinparam state {
+  BackgroundColor #F8FAFC
+  BorderColor #3155A6
+  ArrowColor #334155
+}
+
+[*] --> SOLICITADO : aluno envia pedido
+state SOLICITADO
+state AGUARDANDO_UTILIZACAO
+state CONFIRMADO
+state CANCELADO
+state EXPIRADO
+
+SOLICITADO --> AGUARDANDO_UTILIZACAO : aluno, vantagem ativa e saldo válidos\n[ débito + cupom gerado + resgate commitados ]\nnotificação enviada
+SOLICITADO --> CANCELADO : rejeição persistida\n[se a política exigir registro]
+AGUARDANDO_UTILIZACAO --> CONFIRMADO : empresa confirma cupom\n[proprietária e ainda não utilizado]
+AGUARDANDO_UTILIZACAO --> CANCELADO : cancelamento autorizado\n[regra a confirmar]
+AGUARDANDO_UTILIZACAO --> EXPIRADO : prazo vencido\n[validar expira_em]
+
+CONFIRMADO --> [*]
+CANCELADO --> [*]
+EXPIRADO --> [*]
+
+note right of SOLICITADO
+  Estado explícito ainda não existe
+  em ResgateVantagem. Hoje o pedido
+  é processado diretamente na criação.
+end note
+note right of CONFIRMADO
+  Confirmação pela empresa e eventual
+  restituição de moedas são decisões
+  da Release 3, não regras atuais.
+end note
+@enduml

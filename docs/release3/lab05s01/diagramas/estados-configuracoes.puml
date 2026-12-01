@@ -1,0 +1,30 @@
+@startuml
+title Conquista — Ciclo de vida da configuração global
+hide empty description
+skinparam shadowing false
+skinparam state {
+  BackgroundColor #F8FAFC
+  BorderColor #3155A6
+  ArrowColor #334155
+}
+
+[*] --> RASCUNHO : criar proposta
+state RASCUNHO
+state VALIDANDO
+state ATIVA
+state ARQUIVADA
+
+RASCUNHO --> VALIDANDO : solicitar publicação
+VALIDANDO --> ATIVA : valores válidos\n[ator autorizado]
+VALIDANDO --> RASCUNHO : valor inválido ou\npermissão recusada
+ATIVA --> VALIDANDO : solicitar alteração
+ATIVA --> ARQUIVADA : substituir versão\n[política aprovada]
+ARQUIVADA --> [*]
+
+note right of ATIVA
+  A configuração vigente é a fonte
+  de parâmetros para os serviços.
+  Este ciclo de vida é de negócio.
+  Não representa a instanciação do Singleton.
+end note
+@enduml

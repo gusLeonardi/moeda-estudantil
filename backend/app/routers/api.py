@@ -291,12 +291,13 @@ def provisionar_professor_admin(data: ProfessorProvisionCreate, db: Db, request:
     enforce_auth_limits(db, "admin-professor-provision", [("ip", _request_ip(request), 20), ("email", str(data.email), 3)], 60 * 60)
     professor = ProfessorService(db).create_unactivated(data)
     try:
-        activation_sent = request_activation(professor.email, db)
+        activation_sent, activation_code = request_activation(professor.email, db)
     except HTTPException:
         # Keep the provisioned account; the administrator can retry delivery later.
         activation_sent = False
+        activation_code = None
     admin_professor = AdminProfessorResponse(**professor.model_dump(), conta_ativada=False)
-    return {"professor": admin_professor, "activation_sent": activation_sent}
+    return {"professor": admin_professor, "activation_sent": activation_sent, "activation_code": activation_code}
 
 
 @router.post("/admin/professores/{entity_id}/ativacao", status_code=202)
@@ -307,10 +308,11 @@ def reenviar_ativacao_professor_admin(entity_id: int, db: Db, request: Request, 
         return {"accepted": False, "delivered": False, "detail": "A conta já foi ativada."}
     enforce_auth_limits(db, "admin-activation", [("ip", _request_ip(request), 10), ("email", professor.email, 3)], 60 * 60)
     try:
-        sent = request_activation(professor.email, db)
+        sent, activation_code = request_activation(professor.email, db)
     except HTTPException:
         sent = False
-    return {"accepted": True, "delivered": sent}
+        activation_code = None
+    return {"accepted": True, "delivered": sent, "activation_code": activation_code}
 
 
 @router.put("/admin/professores/{entity_id}", response_model=AdminProfessorResponse)

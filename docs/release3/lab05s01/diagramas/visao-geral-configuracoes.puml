@@ -1,0 +1,50 @@
+@startuml
+title Conquista — Visão geral de interação das configurações
+skinparam shadowing false
+skinparam activity {
+  BackgroundColor #F8FAFC
+  BorderColor #3155A6
+  DiamondBackgroundColor #E0F2FE
+  DiamondBorderColor #0369A1
+  ArrowColor #334155
+}
+
+start
+:Usuário autorizado solicita consulta ou atualização;
+if (JWT válido e perfil autorizado?) then (sim)
+  :<<InteractionUse>> ref consultar-atualizar-configuracoes
+  Consulta ou atualização da configuração;
+  :ConfiguracaoService solicita a configuração vigente;
+  :ConfiguracaoManager fornece a fachada única do processo;
+  :ConfiguracaoRepository consulta PostgreSQL;
+  if (É atualização?) then (sim)
+    :Validar valores, versão e regras de vigência;
+    if (Valores e versão aceitos?) then (sim)
+      :Persistir alteração em transação;
+      :Registrar auditoria, se habilitada;
+      :Invalidar/recarregar cache local;
+      :Retornar configuração atualizada;
+    else (não)
+      :Erro de domínio/concorrência;
+      stop
+    endif
+  else (consulta)
+    :Retornar configuração vigente;
+  endif
+else (não)
+  if (Token ausente ou inválido?) then (sim)
+    :HTTP 401 — autenticação necessária;
+  else (perfil sem permissão)
+    :HTTP 403 — acesso não autorizado;
+  endif
+  stop
+endif
+stop
+
+note right
+  Interaction Overview: o nó de interação referencia o caso
+  de uso de consulta/atualização; decisões representam fluxos
+  alternativos do caso, e o PostgreSQL mantém a consistência
+  entre processos e instâncias.
+end note
+@enduml

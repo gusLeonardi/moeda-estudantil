@@ -116,11 +116,11 @@ def password_setup_token(email: str, secret: str) -> str:
     return hmac.new(secret.encode(), email.lower().encode(), hashlib.sha256).hexdigest()
 
 
-def request_activation(email: str, db: Session) -> bool:
+def request_activation(email: str, db: Session) -> tuple[bool, str | None]:
     """Email-bound, expiring, one-time activation; never reveals account existence."""
     user = db.scalar(select(Usuario).where(Usuario.email == email.lower()))
     if not user or user.senha_hash:
-        return True
+        return True, None
     now = datetime.now(timezone.utc)
     raw = secrets.token_urlsafe(32)
     token_hash = hashlib.sha256(raw.encode()).hexdigest()
@@ -140,8 +140,8 @@ def request_activation(email: str, db: Session) -> bool:
         )
         db.commit()
         logger.error("Token de ativacao nao entregue; grant invalidado")
-        return False
-    return True
+        return False, None
+    return True, raw
 
 
 def activate_account(email: str, token: str, password: str, db: Session) -> None:

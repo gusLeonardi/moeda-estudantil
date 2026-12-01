@@ -34,6 +34,7 @@ export function AdminProfessorManager() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [activationCode, setActivationCode] = useState<string | null>(null);
   const { register, handleSubmit, reset, formState: { errors, isSubmitting } } = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: { nome: '', email: '', cpf: '', departamento: '', instituicao_id: 0, endereco: addressDefaults },
@@ -55,15 +56,15 @@ export function AdminProfessorManager() {
   }, [query]);
 
   const startCreate = () => {
-    setSelected(null); setEditing(false); setNotice('');
+    setSelected(null); setEditing(false); setNotice(''); setActivationCode(null);
     reset({ nome: '', email: '', cpf: '', departamento: '', instituicao_id: 0, endereco: addressDefaults });
   };
   const startEdit = (person: AdminProfessor) => {
-    setSelected(person); setEditing(true); setNotice('');
+    setSelected(person); setEditing(true); setNotice(''); setActivationCode(null);
     reset({ nome: person.nome, email: person.email, cpf: person.cpf, departamento: person.departamento, instituicao_id: person.instituicao.id, endereco: { ...person.endereco, cep: person.endereco.cep } });
   };
   const inspect = async (person: AdminProfessor) => {
-    try { setSelected(await adminService.obterProfessor(person.id)); setEditing(false); setNotice(''); }
+    try { setSelected(await adminService.obterProfessor(person.id)); setEditing(false); setNotice(''); setActivationCode(null); }
     catch (cause) { setError(apiMessage(cause)); }
   };
 
@@ -74,11 +75,12 @@ export function AdminProfessorManager() {
       if (editing && selected) {
         const { cpf: _cpf, ...data } = clean;
         const updated = await adminService.atualizarProfessor(selected.id, data);
-        setSelected(updated); setNotice('Cadastro atualizado.');
+        setSelected(updated); setNotice('Cadastro atualizado.'); setActivationCode(null);
       } else {
         const result = await adminService.criarProfessor(clean);
         setSelected(result.professor);
         setEditing(false);
+        setActivationCode(result.activation_code);
         setNotice(result.activation_sent
           ? 'Professor pré-cadastrado. O convite de ativação foi enviado por e-mail.'
           : 'Professor pré-cadastrado, mas o e-mail não foi entregue. Verifique o SMTP e reenvie o convite.');
@@ -91,6 +93,7 @@ export function AdminProfessorManager() {
     setError(''); setNotice('');
     try {
       const result = await adminService.reenviarAtivacao(person.id);
+      setActivationCode(result.activation_code);
       setNotice(result.delivered ? 'Novo convite enviado.' : result.detail || 'Não foi possível entregar o convite. Verifique o SMTP.');
       await load();
     } catch (cause) { setError(apiMessage(cause)); }
@@ -99,6 +102,7 @@ export function AdminProfessorManager() {
   return <>
     <PageHeader eyebrow="Administração institucional" title="Professores" description="Pré-cadastre, consulte e atualize professores. O saldo inicial de 1.000 moedas é atribuído pelo sistema." action={<button className="btn-primary" type="button" onClick={startCreate}>Novo professor</button>} />
     {(error || notice) && <p role={error ? 'alert' : 'status'} className={`mb-4 rounded-xl p-3 text-sm ${error ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-800'}`}>{error || notice}</p>}
+    {activationCode && <div role="status" className="mb-4 rounded-xl border border-teal-200 bg-teal-50 p-4 text-teal-950"><p className="text-sm font-semibold">Código de ativação</p><p className="mt-1 font-mono text-lg font-bold tracking-wider">{activationCode}</p><p className="mt-1 text-xs text-teal-800">Este é o mesmo código enviado ao e-mail do professor e expira em 15 minutos.</p></div>}
     <div className="grid gap-5 xl:grid-cols-[minmax(0,1.2fr)_minmax(360px,.8fr)]">
       <section className="card overflow-hidden">
         <div className="border-b border-slate-100 p-4"><label className="block"><span className="sr-only">Buscar professor</span><input className="field" value={query} onChange={event => setQuery(event.target.value)} placeholder="Buscar por nome, e-mail, CPF ou departamento" /></label></div>
