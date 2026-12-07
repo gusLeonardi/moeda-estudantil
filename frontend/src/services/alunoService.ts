@@ -23,6 +23,15 @@ export const alunoService = {
   },
 
   // Novo: consulta o histórico de moedas do aluno.
-  extrato: async (id: number) =>
-    (await api.get<ExtratoAluno>(`/alunos/${id}/extrato`)).data,
+  extrato: async (id: number) => {
+    const response = (await api.get<ExtratoAluno>(`/alunos/${id}/extrato`)).data;
+    return {
+      ...response,
+      movimentos: response.movimentos.map(item => ({
+        ...item,
+        // Compatibilidade com resgates criados antes da coluna de estado.
+        estado: item.utilizado_em ? 'CONFIRMADO' : (item.estado ?? 'AGUARDANDO_UTILIZACAO'),
+      })),
+    };
+  },
 };

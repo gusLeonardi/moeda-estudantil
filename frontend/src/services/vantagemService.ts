@@ -12,4 +12,5 @@ export const vantagemService = {
   ativar: async (id: number) => (await api.post<Vantagem>(`/vantagens/${id}/ativar`)).data,
   excluir: async (id: number) => { await api.delete(`/vantagens/${id}`); },
   resgatar: async (vantagemId: number, idempotencyKey: string) => (await api.post<Resgate>('/resgates', { vantagem_id: vantagemId, idempotency_key: idempotencyKey })).data,
+  cancelarResgate: async (resgateId: number) => (await api.post<Resgate>(`/resgates/${resgateId}/cancelar`)).data,
 };

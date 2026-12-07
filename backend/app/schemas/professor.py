@@ -92,6 +92,7 @@ class ExtratoProfessorResponse(BaseModel):
 
 
 class MovimentoAlunoResponse(BaseModel):
+    resgate_id: int | None = None
     tipo: str
     data: datetime
     quantidade: Decimal
@@ -100,6 +101,8 @@ class MovimentoAlunoResponse(BaseModel):
     vantagem_nome: str | None = None
     codigo_cupom: str | None = None
     utilizado_em: datetime | None = None
+    estado: str | None = None
+    expira_em: datetime | None = None
 
 
 class ExtratoAlunoResponse(BaseModel):

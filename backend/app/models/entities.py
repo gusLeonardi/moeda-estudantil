@@ -63,6 +63,16 @@ class AuthRateLimit(Base):
     window_started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     attempts: Mapped[int] = mapped_column(Integer, nullable=False)
 
+
+class ConfiguracaoSistema(Base):
+    __tablename__ = "configuracoes_sistema"
+    id: Mapped[int] = mapped_column(primary_key=True, default=1)
+    credito_semestral: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    validade_cupom_dias: Mapped[int] = mapped_column(Integer, nullable=False)
+    limite_beneficio_percentual: Mapped[Decimal] = mapped_column(Numeric(5, 2), nullable=False)
+    versao: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    atualizado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+
 class Endereco(Base):
     __tablename__ = "enderecos"
 
@@ -302,6 +312,10 @@ class ResgateVantagem(Base):
         CheckConstraint(
             "custo > 0", name="ck_resgate_custo_positivo"
         ),
+        CheckConstraint(
+            "estado IN ('SOLICITADO', 'AGUARDANDO_UTILIZACAO', 'CONFIRMADO', 'CANCELADO', 'EXPIRADO')",
+            name="ck_resgate_estado",
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -339,6 +353,11 @@ class ResgateVantagem(Base):
         nullable=True,
         default=None,
     )
+    estado: Mapped[str] = mapped_column(String(30), nullable=False, default="AGUARDANDO_UTILIZACAO", server_default="AGUARDANDO_UTILIZACAO", index=True)
+    expira_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    confirmado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    cancelado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    estorno_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     aluno: Mapped[Aluno] = relationship(back_populates="resgates")
     vantagem: Mapped[Vantagem] = relationship(back_populates="resgates")

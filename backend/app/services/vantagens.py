@@ -1,5 +1,6 @@
 
 from decimal import Decimal
+from datetime import datetime, timezone
 from uuid import uuid4
 
 from fastapi import BackgroundTasks
@@ -22,6 +23,8 @@ from app.schemas.vantagem import (
 
 from .email_service import notificar_resgate
 from .errors import ConflictError, NotFoundError
+from .configuracoes import ConfiguracaoManager
+from .resgate_state import ResgateContext, ResgateStateError
 
 
 def vantagem_response(item: Vantagem) -> VantagemResponse:
@@ -49,6 +52,8 @@ def resgate_response(item) -> ResgateResponse:
         codigo_cupom=item.codigo_cupom,
         criado_em=item.criado_em,
         utilizado_em=item.utilizado_em,
+        estado=item.estado,
+        expira_em=item.expira_em,
     )
 
 
@@ -64,6 +69,8 @@ def cupom_response(item) -> CupomConferenciaResponse:
         criado_em=item.criado_em,
         utilizado_em=item.utilizado_em,
         utilizado=item.utilizado_em is not None,
+        estado=item.estado,
+        expira_em=item.expira_em,
     )
 
 
@@ -232,6 +239,7 @@ class ResgateService:
             raise ConflictError("Vantagem inativa")
 
         codigo = uuid4().hex[:12].upper()
+        validade = ConfiguracaoManager().get(self.db).validade_cupom_dias
 
         try:
             item = self.repo.resgatar(
@@ -239,6 +247,7 @@ class ResgateService:
                 vantagem,
                 data.idempotency_key,
                 codigo,
+                validade,
             )
 
             if item is None:
@@ -334,7 +343,11 @@ class CupomService:
                 "Este cupom já foi utilizado"
             )
 
+        if not item.estado and item.utilizado_em is None:
+            item.estado = "AGUARDANDO_UTILIZACAO"
         try:
+            context = ResgateContext(item)
+            context.confirmar()
             resgate_id = self.repo.marcar_cupom_utilizado(
                 data.codigo_cupom,
                 empresa_id,
@@ -346,8 +359,13 @@ class CupomService:
                     "Este cupom já foi utilizado"
                 )
 
+            item.confirmado_em = datetime.now(timezone.utc)
+            context.persist()
             self.db.commit()
 
+        except ResgateStateError as exc:
+            self.db.rollback()
+            raise ConflictError(str(exc)) from exc
         except Exception:
             self.db.rollback()
             raise
@@ -365,3 +383,42 @@ class CupomService:
             **resultado.model_dump(),
             mensagem="Cupom validado e utilizado com sucesso",
         )
+
+
+class ResgateLifecycleService:
+    def __init__(self, db: Session):
+        self.db = db
+        self.repo = VantagemRepository(db)
+
+    def cancelar(self, resgate_id: int, aluno_id: int):
+        item = self.repo.get_resgate(resgate_id)
+        if not item or item.aluno_id != aluno_id:
+            raise NotFoundError("Resgate não encontrado")
+        if item.utilizado_em is not None:
+            raise ConflictError("Cupons já utilizados não podem ser cancelados")
+        if not item.estado and item.utilizado_em is None:
+            item.estado = "AGUARDANDO_UTILIZACAO"
+        try:
+            context = ResgateContext(item)
+            context.cancelar()
+            context.persist()
+            self.repo.cancelar_e_estornar(item)
+            self.db.commit()
+        except ResgateStateError as exc:
+            self.db.rollback()
+            raise ConflictError(str(exc)) from exc
+        return resgate_response(self.repo.get_resgate(resgate_id))
+
+    def expirar_pendentes(self) -> dict:
+        expirados = 0
+        for item in self.repo.list_expiraveis(datetime.now(timezone.utc)):
+            try:
+                context = ResgateContext(item)
+                context.expirar()
+                context.persist()
+                self.repo.cancelar_e_estornar(item)
+                expirados += 1
+            except ResgateStateError:
+                continue
+        self.db.commit()
+        return {"expirados": expirados}

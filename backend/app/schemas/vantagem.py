@@ -107,6 +107,8 @@ class ResgateResponse(BaseModel):
     codigo_cupom: str
     criado_em: datetime
     utilizado_em: datetime | None = None
+    estado: str
+    expira_em: datetime | None = None
 
 
 # ==========================================
@@ -141,6 +143,8 @@ class CupomConferenciaResponse(BaseModel):
     criado_em: datetime
     utilizado_em: datetime | None
     utilizado: bool
+    estado: str
+    expira_em: datetime | None = None
 
 
 # ==========================================

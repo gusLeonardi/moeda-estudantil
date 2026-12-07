@@ -90,12 +90,13 @@ class MoedasRepository:
         professor_id: int,
         ano: int,
         semestre: int,
+        quantidade: Decimal = Decimal("1000.00"),
     ) -> None:
         credito = CreditoSemestral(
             professor_id=professor_id,
             ano=ano,
             semestre=semestre,
-            quantidade=Decimal("1000.00"),
+            quantidade=quantidade,
         )
         self.db.add(credito)
 
@@ -104,6 +105,7 @@ class MoedasRepository:
         professor_id: int,
         ano: int,
         semestre: int,
+        quantidade: Decimal = Decimal("1000.00"),
     ) -> bool:
         stmt = (
             insert(CreditoSemestral)
@@ -111,7 +113,7 @@ class MoedasRepository:
                 professor_id=professor_id,
                 ano=ano,
                 semestre=semestre,
-                quantidade=Decimal("1000.00"),
+                quantidade=quantidade,
             )
             .on_conflict_do_nothing(
                 constraint="uq_credito_professor_ano_semestre"
@@ -128,7 +130,7 @@ class MoedasRepository:
             update(Professor)
             .where(Professor.usuario_id == professor_id)
             .values(
-                saldo=Professor.saldo + Decimal("1000.00")
+                saldo=Professor.saldo + quantidade
             )
         )
 

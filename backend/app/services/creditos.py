@@ -6,6 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.repositories.moedas import MoedasRepository
+from .configuracoes import ConfiguracaoManager
 
 from .errors import NotFoundError
 
@@ -27,6 +28,7 @@ class CreditoSemestralService:
     def executar(self) -> dict:
         ano, semestre = periodo_atual()
         professores = self.repo.list_professores()
+        quantidade = ConfiguracaoManager().get(self.db).credito_semestral
 
         creditados = 0
         ja_creditados = 0
@@ -37,6 +39,7 @@ class CreditoSemestralService:
                     usuario.id,
                     ano,
                     semestre,
+                    quantidade,
                 )
 
                 if realizado:
@@ -53,10 +56,10 @@ class CreditoSemestralService:
         return {
             "ano": ano,
             "semestre": semestre,
-            "quantidade_por_professor": QUANTIDADE_SEMESTRAL,
+            "quantidade_por_professor": quantidade,
             "professores_creditados": creditados,
             "professores_ja_creditados": ja_creditados,
-            "total_creditado": QUANTIDADE_SEMESTRAL * creditados,
+            "total_creditado": quantidade * creditados,
             "mensagem": (
                 "Crédito semestral processado com sucesso."
             ),

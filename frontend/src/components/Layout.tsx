@@ -25,13 +25,14 @@ const links = [
   ['/catalogo', 'Catálogo e resgates', ShoppingBag],
   ['/cupons', 'Conferência de cupons', TicketCheck],
   ['/admin/professores', 'Gestão de professores', ShieldCheck],
+  ['/admin/configuracoes', 'Configurações do sistema', ShieldCheck],
 ] as const;
 
 export function Layout() {
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
   const session = readSession();
-  const allowed = session?.tipo === 'ADMIN' ? new Set(['/','/admin/professores']) : session?.tipo === 'ALUNO' ? new Set(['/','/alunos','/catalogo']) : session?.tipo === 'PROFESSOR' ? new Set(['/','/alunos','/professores']) : new Set(['/','/empresas','/vantagens','/cupons']);
+  const allowed = session?.tipo === 'ADMIN' ? new Set(['/','/admin/professores','/admin/configuracoes']) : session?.tipo === 'ALUNO' ? new Set(['/','/alunos','/catalogo']) : session?.tipo === 'PROFESSOR' ? new Set(['/','/alunos','/professores']) : new Set(['/','/empresas','/vantagens','/cupons']);
 
   return (
     <div className="min-h-screen lg:flex">

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from decimal import Decimal
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, selectinload
@@ -147,6 +148,7 @@ class VantagemRepository:
         vantagem: Vantagem,
         key: str,
         codigo: str,
+        validade_dias: int = 30,
     ) -> ResgateVantagem | None:
         custo = Decimal(vantagem.custo)
 
@@ -171,6 +173,7 @@ class VantagemRepository:
             custo=custo,
             codigo_cupom=codigo,
             idempotency_key=key,
+            expira_em=datetime.now(timezone.utc) + timedelta(days=validade_dias),
         )
 
         self.db.add(resgate)
@@ -254,3 +257,18 @@ class VantagemRepository:
         return self.db.execute(
             stmt
         ).scalar_one_or_none()
+
+    def list_expiraveis(self, now: datetime) -> list[ResgateVantagem]:
+        stmt = select(ResgateVantagem).where(
+            ResgateVantagem.estado == "AGUARDANDO_UTILIZACAO",
+            ResgateVantagem.expira_em.is_not(None),
+            ResgateVantagem.expira_em <= now,
+        ).with_for_update()
+        return list(self.db.scalars(stmt).all())
+
+    def cancelar_e_estornar(self, item: ResgateVantagem) -> None:
+        if item.estorno_em is None:
+            self.db.execute(update(Aluno).where(Aluno.usuario_id == item.aluno_id).values(saldo=Aluno.saldo + item.custo))
+            item.estorno_em = datetime.now(timezone.utc)
+        if item.estado == "CANCELADO":
+            item.cancelado_em = datetime.now(timezone.utc)

@@ -296,6 +296,7 @@ class MoedasService:
                 1,
                 item.id,
                 MovimentoAlunoResponse(
+                    resgate_id=item.id,
                     tipo="RESGATE",
                     data=item.criado_em,
                     quantidade=item.custo,
@@ -303,6 +304,8 @@ class MoedasService:
                     vantagem_nome=item.vantagem.nome,
                     codigo_cupom=item.codigo_cupom,
                     utilizado_em=item.utilizado_em,
+                    estado=item.estado,
+                    expira_em=item.expira_em,
                 ),
             )
             for item in resgates

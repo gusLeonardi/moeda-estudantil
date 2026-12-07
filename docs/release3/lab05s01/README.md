@@ -9,7 +9,7 @@ Esta entrega analisa duas funcionalidades selecionadas para a Release 3, com foc
 
 Singleton e State aparecem como padrões GoF complementares. Eles apoiam a solução, mas não substituem a análise de responsabilidades feita pelos padrões GRASP.
 
-O escopo é exclusivamente analítico e de modelagem. Não foram criadas entidades, rotas, serviços, repositories ou migrations para implementar as funcionalidades.
+Esta pasta registra a análise e a implementação da Release 3. A implementação concreta está em [implementacao.md](implementacao.md), integrada à arquitetura existente.
 
 ## 1. Base de análise
 
@@ -47,7 +47,7 @@ Os padrões foram selecionados por responsabilidades concretas, e não apenas po
 - Os services continuam como coordenadores de casos de uso, sem absorver responsabilidades de persistência ou transporte HTTP.
 - Os diagramas de estados e de visão geral são coerentes com a documentação e com o código existente.
 - As visões gerais usam nós `<<InteractionUse>>`, decisões, fluxos alternativos e nós inicial/final, caracterizando Interaction Overview Diagrams.
-- Nenhuma alteração de frontend, backend, banco ou migration faz parte desta entrega.
+- As alterações de frontend, backend, banco e migration estão descritas em [implementacao.md](implementacao.md).
 
 ## 4. Artefatos
 

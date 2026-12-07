@@ -17,6 +17,7 @@ import { ProtectedRoute } from '../auth/ProtectedRoute';
 import { RegistrationChoice } from '../pages/RegistrationChoice';
 import { AdminLogin } from '../pages/AdminLogin';
 import { AdminProfessorManager } from '../pages/AdminProfessorManager';
+import { AdminConfiguracao } from '../pages/AdminConfiguracao';
 import { CompanyProfileHome, OwnRecordRoute, PublicOnlyRoute, StudentAreaHome, TeacherProfileHome } from '../auth/AccessRoutes';
 import { Navigate } from 'react-router-dom';
 
@@ -33,6 +34,7 @@ export function AppRoutes() {
         <Route element={<Layout />}>
           <Route index element={<Dashboard />} />
           <Route path="admin/professores" element={<ProtectedRoute roles={['ADMIN']}><AdminProfessorManager /></ProtectedRoute>} />
+          <Route path="admin/configuracoes" element={<ProtectedRoute roles={['ADMIN']}><AdminConfiguracao /></ProtectedRoute>} />
 
           <Route path="alunos" element={<ProtectedRoute roles={['ALUNO','PROFESSOR']}><StudentAreaHome directory={<AlunoList />} /></ProtectedRoute>} />
           <Route path="alunos/novo" element={<Navigate to="/cadastro/aluno" replace />} />

@@ -54,9 +54,12 @@ from app.services.moedas import MoedasService, ProfessorService
 
 from app.services.vantagens import (
     CupomService,
+    ResgateLifecycleService,
     ResgateService,
     VantagemService,
 )
+from app.schemas.configuracao import ConfiguracaoResponse, ConfiguracaoUpdate
+from app.services.configuracoes import ConfiguracaoService
 from app.schemas.auth import ActivationRequest, AdminLoginRequest, DefinirSenhaRequest, LoginRequest, TokenResponse
 from app.schemas.admin import AdminProfessorCreateResponse, AdminProfessorResponse
 from app.schemas.professor import ProfessorProvisionCreate
@@ -419,6 +422,15 @@ def historico_creditos_semestrais(
 
 # VANTAGENS
 
+@router.get("/admin/configuracoes", response_model=ConfiguracaoResponse)
+def obter_configuracoes(db: Db, actor: Usuario = Depends(require_admin)):
+    return ConfiguracaoService(db).get()
+
+
+@router.put("/admin/configuracoes", response_model=ConfiguracaoResponse)
+def atualizar_configuracoes(data: ConfiguracaoUpdate, db: Db, actor: Usuario = Depends(require_admin)):
+    return ConfiguracaoService(db).update(data)
+
 @router.get("/vantagens/catalogo", response_model=list[VantagemResponse])
 def listar_catalogo_vantagens(db: Db, actor: Usuario = Depends(require_role("ALUNO"))):
     return VantagemService(db).list(apenas_ativas=True)
@@ -512,6 +524,20 @@ def resgatar_vantagem(
 ):
     data.aluno_id = actor.id
     return ResgateService(db).create(data, background_tasks)
+
+
+@router.post("/resgates/{resgate_id}/cancelar", response_model=ResgateResponse)
+def cancelar_resgate(resgate_id: int, db: Db, actor: Usuario = Depends(require_role("ALUNO"))):
+    return ResgateLifecycleService(db).cancelar(resgate_id, actor.id)
+
+
+@router.post("/moedas/resgates/expirar")
+def expirar_resgates(db: Db, x_admin_token: str | None = Header(None)):
+    import hmac
+    expected = get_settings().admin_cron_token
+    if not expected or not x_admin_token or not hmac.compare_digest(expected, x_admin_token):
+        raise HTTPException(404, "Operação indisponível")
+    return ResgateLifecycleService(db).expirar_pendentes()
 
 
 # CONFERÊNCIA DE CUPONS
